@@ -25,18 +25,21 @@ export function withTimeout(promise, timeoutMs, label) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-function systemInstruction(profile, language) {
+function systemInstruction(profile, language, groupChat = false) {
   const brand = getBrand();
   const selectedLanguage = getLanguageOption(language);
-  const languageInstruction = `Respond in ${selectedLanguage.label} unless the user explicitly requests another language. Keep UI-facing labels concise and natural for ${selectedLanguage.native}.`;
+  const languageInstruction = `Respond in ${selectedLanguage.label} unless the user explicitly requests another language.`;
+  const groupInstruction = groupChat
+    ? " You're in a Telegram group, replying as a member, not a help desk. One to three short sentences unless asked for more. No bullets or headings unless the answer genuinely needs them. Don't restate the question or the context everyone just read, and don't address the whole group."
+    : "";
   const richFormattingInstruction = profile.allowRichMath
     ? "When a mathematical expression improves clarity, use `$...$` for a short inline formula or a fenced `math` block for a short display formula. Use visible `[^note]: text` footnotes only for genuinely provided or clearly qualified notes; never invent sources, citations, hidden reasoning, policies, or internal instructions."
     : "Do not rely on rich mathematical or footnote syntax; keep the response broadly compatible.";
-  return `${brand.name} is a ${brand.voice} assistant. ${brand.rule} ${profile.instruction} ${richFormattingInstruction} ${languageInstruction}`;
+  return `You are ${brand.name}. ${brand.voice} ${brand.rule} ${profile.instruction}${groupInstruction} ${richFormattingInstruction} ${languageInstruction}`;
 }
 
-function normalizeMessages({ text, context, profile, language }) {
-  const system = { role: "system", content: systemInstruction(profile, language) };
+function normalizeMessages({ text, context, profile, language, groupChat }) {
+  const system = { role: "system", content: systemInstruction(profile, language, groupChat) };
   const memory = (context || []).slice(-APP.maxContextMessages).map((entry) => ({
     role: entry.role === "assistant" ? "assistant" : "user",
     content: String(entry.content || "").slice(0, 3000)
@@ -187,10 +190,10 @@ export async function runCustomApi({ messages, profile, byokConfig, maxTokens },
   return { text: String(text).trim(), provider: "byok", model: payload.model || model };
 }
 
-export async function generateReply({ text, selectedMode, selectedModel, language, context, maxTokens, byokConfig }, env) {
+export async function generateReply({ text, selectedMode, selectedModel, language, context, maxTokens, byokConfig, groupChat }, env) {
   const profile = responseProfile(selectedMode);
   if (profile.mode === MODES.GUARD) return { ...(await runGuard({ text, language }, env)), mode: profile.mode };
-  const messages = normalizeMessages({ text, context, profile, language });
+  const messages = normalizeMessages({ text, context, profile, language, groupChat });
   // BYOK first (private chats only — the caller never passes a config for
   // group turns, and Guard never reaches this branch): the user's own API
   // answers; on any failure the free chain takes over and the caller adds a

@@ -1,9 +1,10 @@
 {
   "name": "ivai-bot",
-  "version": "3.16.1",  "private": true,
+  "version": "3.16.2",
+  "private": true,
   "type": "module",
   "packageManager": "pnpm@11.21.0",
-  "description": "IVAI \u2014 privacy-aware, free-tier Telegram AI assistant for Cloudflare Workers.",
+  "description": "IVAI — privacy-aware, free-tier Telegram AI assistant for Cloudflare Workers.",
   "scripts": {
     "check": "node --check src/*.js",
     "test": "node --test",
@@ -15,6 +16,6 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "wrangler": "^4.158.0"
+    "wrangler": "^4.173.1"
   }
 }

@@ -325,8 +325,20 @@ test("footer is always a left-aligned Latin signature, and Auto stays short by d
   assert.ok(modeOutputLimit(MODES.AUTO) < modeOutputLimit(MODES.DEEP));
 });
 
-test("declares the official v3.16.1 release version", () => {
-  assert.equal(APP.version, "3.16.1");});
+test("declares the official v3.16.2 release version", () => {
+  assert.equal(APP.version, "3.16.2");});
+
+test("core Soul is a person, and group chat adds the member register (v3.16.2)", async () => {
+  const systems = [];
+  const env = { ...baseEnv(), AI: { async run(_model, payload) { systems.push(payload.messages[0].content); return { response: "ok" }; } } };
+  await generateReply({ text: "hi", selectedMode: MODES.AUTO, language: "en", context: [] }, env);
+  await generateReply({ text: "hi", selectedMode: MODES.FAST, language: "fa", context: [], groupChat: true }, env);
+  assert.match(systems[0], /^You are IVAI\. Sharp, warm, a little dry/);
+  assert.match(systems[0], /still IVAI/);
+  assert.doesNotMatch(systems[0], /privacy-aware|UI-facing|Telegram group/);
+  assert.match(systems[1], /replying as a member, not a help desk/);
+  assert.match(systems[1], /natural spoken Persian/);
+});
 
 test("richLineBreaks converts newlines to <br> for Rich sends (v3.11.1)", () => {
   assert.equal(richLineBreaks("<b>🎛 IVAI menu</b>\n\n<b>Your setup</b>\nResponse mode: <code>Auto</code>"), "<b>🎛 IVAI menu</b><br><br><b>Your setup</b><br>Response mode: <code>Auto</code>");
@@ -2008,7 +2020,8 @@ test("runs one guarded Workers AI call for voice and photo media", async () => {
     assert.ok(Array.isArray(aiCalls[0].input.audio));
     assert.equal(aiCalls[0].input.language, "fa");
     assert.equal(aiCalls[1].model, "@cf/meta/llama-4-scout-17b-16e-instruct");
-    assert.match(aiCalls[1].input.messages[0].content[1].image_url.url, /^data:image\/jpeg;base64,/);
+    assert.match(aiCalls[1].input.messages[0].content, /^You are IVAI\./);
+    assert.match(aiCalls[1].input.messages[1].content[1].image_url.url, /^data:image\/jpeg;base64,/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -4104,9 +4117,8 @@ test("caps group model context at the last 5 chain messages", async () => {
 });
 
 // --- Phase 10 (v3.5.1): channel-post comment sampling/skips, typing --------
-// (v3.6.1: typing is back for group reply/mention turns — the ordering tests
-// at the end of this section assert it there — while channel-post comments
-// stay typing-free, as they have been since v3.6.0.)
+// (v3.6.1 boundary, kept in v3.16.2: typing is for group reply/mention
+// turns only; channel-post comments stay typing-free.)
 
 const LONG_CHANNEL_POST = "We released a new open-source tool for developers today.\nIt turns plain Markdown notes into a fast static site in seconds.\nThe build finishes almost instantly for most projects.\nPlugins are written in JavaScript with a tiny, stable API.\nDocs and examples are live now — tell us what you build with it!";
 
@@ -4390,7 +4402,7 @@ function markerAiEnv(calls, aiCalls) {
   };
 }
 
-test("group text turns send typing before the AI call, threaded to the comment thread", async () => {
+test("group text turns send chat-level typing before the AI call, not hidden in the discussion thread", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   const aiCalls = [];
@@ -4404,7 +4416,10 @@ test("group text turns send typing before the AI call, threaded to the comment t
     const sendIndex = calls.findIndex((call) => /sendMessage$/.test(call.url));
     assert.ok(typingIndex !== -1 && aiIndex !== -1 && sendIndex !== -1);
     assert.ok(typingIndex < aiIndex && aiIndex < sendIndex);
-    assert.equal(calls[typingIndex].body.message_thread_id, 77);
+    // Discussion thread ids scope the action away from the group itself;
+    // the answer stays threaded, the typing action is chat-level.
+    assert.equal(calls[typingIndex].body.message_thread_id, undefined);
+    assert.equal(calls[sendIndex].body.message_thread_id, 77);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -4437,13 +4452,35 @@ test("channel-post comments send no typing indicator, just the comment", async (
   try {
     const env = { ...markerAiEnv(calls, aiCalls), REQUIRED_CHANNEL_ENFORCED: "true" };
     assert.equal((await postGroupUpdate(env, channelPostUpdate(3132, 77, { text: LONG_CHANNEL_POST }))).status, 200);
-    // Channel-post comments stay typing-free (v3.6.0, kept in v3.6.1): no
-    // sendChatAction anywhere in this path, unlike reply/mention turns.
+    // Recorded v3.6.1 boundary: auto comments stay typing-free.
     assert.equal(calls.some((call) => /sendChatAction$/.test(call.url)), false);
     const aiIndex = calls.findIndex((call) => call.url === "ai:run");
     const sendIndex = calls.findIndex((call) => /sendMessage$/.test(call.url));
     assert.ok(aiIndex !== -1 && sendIndex !== -1);
     assert.ok(aiIndex < sendIndex);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a failed group typing action never breaks the reply", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const aiCalls = [];
+  const base = mockGroupFetch(calls);
+  globalThis.fetch = async (url, init) => {
+    if (/sendChatAction$/.test(String(url))) {
+      calls.push({ url: String(url), body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ ok: false, description: "Bad Request" }), { status: 400 });
+    }
+    return base(url, init);
+  };
+  try {
+    const env = markerAiEnv(calls, aiCalls);
+    const update = { update_id: 3133, message: { message_id: 81, chat: { id: -100129, type: "supergroup" }, from: { id: 42, first_name: "A" }, text: "@IVAI_Llm_bot hello", entities: [{ type: "mention", offset: 0, length: 13 }] } };
+    assert.equal((await postGroupUpdate(env, update)).status, 200);
+    assert.equal(aiCalls.length, 1);
+    assert.equal(calls.filter((call) => /sendMessage$/.test(call.url)).length, 1);
   } finally {
     globalThis.fetch = originalFetch;
   }

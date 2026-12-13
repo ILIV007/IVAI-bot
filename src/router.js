@@ -1232,6 +1232,13 @@ function messageSendContext(message) {
   };
 }
 
+// A discussion-thread id scopes sendChatAction to that thread, so the group
+// itself never shows "is typing". Only a real forum topic keeps the thread;
+// ordinary groups and linked discussions get a chat-level action (v3.16.2).
+function groupTypingContext(message, delivery) {
+  return message.is_topic_message ? delivery : { ...delivery, threadId: undefined };
+}
+
 function commandParts(text) {
   const [rawCommand = "", ...argumentsList] = String(text || "").trim().split(/\s+/);
   return { command: rawCommand.toLowerCase().split("@")[0], args: argumentsList, argumentText: argumentsList.join(" ").trim() };
@@ -1670,12 +1677,13 @@ async function processText(message, env) {
     context = [...context, repliedEntry];
   }
   if (isGroup) context = context.slice(-GROUP_CONTEXT_LIMIT);
-  // The typing indicator is fire-and-forget here (v3.14.1): awaiting one
-  // Telegram round-trip before the thinking draft delays the first visible
-  // feedback by ~0.2-0.5s. The indicator still goes out; we just don't
-  // block on it. Invocation order is unchanged, so typing still precedes
-  // the AI call.
-  sendTyping(env, chatId, delivery).catch(() => {});
+  // Private chats keep typing fire-and-forget so it never delays the
+  // thinking draft (v3.14.1). Groups have no draft, so the first typing
+  // action is awaited fail-soft: it must actually land before a fast model
+  // can answer and clear it (v3.16.2).
+  const typingDelivery = isGroup ? groupTypingContext(message, delivery) : delivery;
+  if (isGroup) await sendTyping(env, chatId, typingDelivery).catch(() => {});
+  else sendTyping(env, chatId, delivery).catch(() => {});
   const richEligible = message.chat?.type === "private" && !delivery.businessConnectionId;
   let richDraftActive = false;
   if (richEligible) {
@@ -1703,7 +1711,7 @@ async function processText(message, env) {
   const thinking = progress?.message_id ? startThinkingAnimation(env, { chatId, messageId: progress.message_id, language: uiLanguage, ...delivery }) : null;
   // Groups have no progress message; a typing refresher keeps the indicator
   // alive while the model runs instead (chat actions expire after ~5 seconds).
-  const typing = isGroup ? startTypingRefresher(env, { chatId, ...delivery }) : null;
+  const typing = isGroup ? startTypingRefresher(env, { chatId, ...typingDelivery }) : null;
 
   // BYOK (v3.8.0, private chats only): load the decrypted config once per
   // turn. Group turns never load it — the config is never decrypted for a
@@ -1720,7 +1728,8 @@ async function processText(message, env) {
       selectedModel: isGroup ? GROUP_MODEL : settings.selectedModel,
       language: responseLanguage,
       context,
-      byokConfig
+      byokConfig,
+      groupChat: isGroup
     }, env).catch((error) => { byokFailedForTurn = Boolean(byokConfig); throw error; });
     // BYOK bookkeeping: a success through the user's API clears the auth
     // failure counter; a 401 counts toward invalidating a dead key.
@@ -1833,8 +1842,9 @@ async function processMedia(message, env) {
     await sendMessage(env, { chatId, text: busyText(language, usage.resetInSeconds), replyTo: message.message_id, ...delivery });
     return;
   }
-  if (isGroup) await sendTyping(env, chatId, delivery).catch(() => {});
-  const typing = isGroup ? startTypingRefresher(env, { chatId, ...delivery }) : null;
+  const typingDelivery = groupTypingContext(message, delivery);
+  if (isGroup) await sendTyping(env, chatId, typingDelivery).catch(() => {});
+  const typing = isGroup ? startTypingRefresher(env, { chatId, ...typingDelivery }) : null;
   // BYOK (v3.8.0, private chats only): same once-per-turn config load as
   // processText; group media never loads it.
   let byokConfig = null;
