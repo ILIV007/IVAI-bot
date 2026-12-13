@@ -70,6 +70,7 @@ async function runCustomTranscription({ media, languageHint, byokConfig }, env) 
 }
 
 const VISION_REFUSAL = /(can't|cannot|unable to|not able to|don't have|do not have).{0,40}(see|view|process|analyze|interpret|access).{0,20}(image|photo|picture|visual)/i;
+const VISION_SYSTEM = { role: "system", content: "You are IVAI. Answer about the image directly and concretely, in the user's language — what matters in it, not an inventory of everything visible. No \"This image shows\" opener." };
 
 async function runCustomVision({ prompt, dataUrl, byokConfig }, env) {
   const baseUrl = String(byokConfig.baseUrl).replace(/\/+$/, "");
@@ -79,7 +80,7 @@ async function runCustomVision({ prompt, dataUrl, byokConfig }, env) {
     headers: { authorization: `Bearer ${byokConfig.apiKey}`, "content-type": "application/json" },
     body: JSON.stringify({
       model,
-      messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUrl } }] }],
+      messages: [VISION_SYSTEM, { role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: dataUrl } }] }],
       max_tokens: 320
     })
   });
@@ -154,7 +155,7 @@ export async function analyzePhoto({ fileId, caption = "", language = "en", byok
   if (!budget.allowed) throw new Error("Workers AI free quota guard blocked image analysis");
   const model = FREE_MODEL_POLICY.workersAi.vision[0];
   const result = await withTimeout(env.AI.run(model, {
-    messages: [{
+    messages: [VISION_SYSTEM, {
       role: "user",
       content: [
         { type: "text", text: prompt },

@@ -2,6 +2,14 @@
 
 All notable changes to IVAI Bot are documented in this file. The project follows [Semantic Versioning](https://semver.org/).
 
+## [3.16.2] - 2026-12-13
+
+### Fixed
+
+- **Group reply/mention typing is visible again (owner order):** typing already existed since v3.6.1, but the first text action was fire-and-forget and a discussion-thread id scoped `sendChatAction` away from the group itself. Group text now awaits its first fail-soft typing action, ordinary groups and linked discussions use a chat-level action refreshed every 4 seconds, and only real forum topics keep the thread. The recorded boundary stays: channel-post auto comments are typing-free; silent, edited, direct-comment, and rejected turns show nothing. Private-chat thinking, models, language, and limits are unchanged.
+
+- **IVAI gets a Soul in chat, not only in comments:** the whole chat personality was one malformed corporate sentence, so PV, group replies, Terminal, BYOK text, inline, and guest sounded like whatever model answered. One short shared Soul now says sharp, warm, a little dry, answer first, have a take, no assistant clichés, match language and register (casual Persian stays spoken), still IVAI under any model, plain refusals. Group reply/mention turns add a member register — one to three short sentences, no bullets or context restating — and photo analysis gets a system prompt for the first time. Channel comment persona, examples, modes, Auto brevity, footers, and UI copy are unchanged.
+
 ## [3.16.1] - 2026-11-21
 
 ### Fixed

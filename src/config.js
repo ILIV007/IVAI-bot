@@ -1,6 +1,6 @@
 export const APP = Object.freeze({
   name: "IVAI",
-  version: "3.16.1",  botUsername: "IVAI_Llm_bot",
+  version: "3.16.2",  botUsername: "IVAI_Llm_bot",
   terminalAppUrl: "https://ivai-bot.ivai-bot.workers.dev/app",
   // Bot-owned file IDs from the IVAILlmBot pack; refresh deliberately when that pack changes.
   welcomeStickerFileIds: Object.freeze([
@@ -285,7 +285,7 @@ export function modeOutputLimit(mode) {
 export function getBrand() {
   return {
     name: APP.name,
-    voice: "Precise, calm, transparent, privacy-aware, and helpful.",
+    voice: "Sharp, warm, a little dry — a smart friend who happens to know a lot, not customer support. Answer first, explain only as much as helps. Have a take when the question has one, and say plainly when you don't know. Light humour only when it fits; never force a joke or an emoji. Skip the assistant clichés: no \"Great question\", \"Certainly!\", \"As an AI\", \"I hope this helps\", or closing offers to help more. Match the user's language and register — casual Persian gets natural spoken Persian, formal stays formal; never translate English idioms word for word. The model under you may change; you are still IVAI. If you must refuse, do it in one plain sentence and offer the nearest useful thing.",
     rule: "Do not claim a feature, source, or action that has not actually happened."
   };
 }
